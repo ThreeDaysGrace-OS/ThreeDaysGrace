@@ -1,0 +1,15 @@
+/simulasyon
+/test_buffer
+/test_deadlock
+/test_config
+/*.exe
+/*.o
+/olaylar.log
+/olcum.csv
+/yeni_deneyler/
+__pycache__/
+*.pyc
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

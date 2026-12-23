@@ -1,0 +1,6 @@
+* text=auto eol=lf
+*.pdf binary
+*.cmd text eol=crlf
+*.log -text
+*.csv -text
+docs/deneyler/*.txt -text
