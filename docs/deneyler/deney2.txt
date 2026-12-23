@@ -1,0 +1,7 @@
+Is parcacigi=20 A[20] Hedef=60 sn Yapay_kilitlenme=kapali
+CPU_s=3.108000 CPU_yuzde=5.179789
+Sure_s=60 Gecen_s=60.002442 Baslayan=20 Katilan=20
+Uretim=39490 Alim=39472 Aktarim=0 Biten=39462 Yarim=10 A_kalan=18 B_kalan=0
+Verim_alim_s=657.866667 Nihai_is_s=657.700000 Bekleme_adedi=86999 Ort_bekleme_ms=0.304078 Bloke_toplam_ms=26454.477900
+Kilit_cekismesi=70851 Dolu_bekleme=16108 Bos_bekleme=40 Deadlock=0 Deadlock_dk=0.000000 Denge=OK
+Gunluk=deney2.log Olcum=deney2.csv

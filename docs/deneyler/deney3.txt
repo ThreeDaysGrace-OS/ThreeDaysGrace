@@ -1,0 +1,22 @@
+Is parcacigi=9 A[5] B[5] Hedef=60 sn Yapay_kilitlenme=acik
+DEADLOCK: P1 -> B -> P2 -> A -> P1
+--- Kaynak ve bekleme raporu ---
+P1: mutex bekliyor (B) | bekleme=2 toplam_ms=0.045 | WFG: P1 -> P2
+P2: mutex bekliyor (A) | bekleme=2 toplam_ms=0.018 | WFG: P2 -> P1
+P3: bloke degil | bekleme=0 toplam_ms=0.000
+P4: bloke degil | bekleme=0 toplam_ms=0.000
+C1: mutex bekliyor (A) | bekleme=1 toplam_ms=0.012 | WFG: C1 -> P1
+C2: mutex bekliyor (B) | bekleme=1 toplam_ms=0.024 | WFG: C2 -> P2
+C3: mutex bekliyor (A) | bekleme=1 toplam_ms=0.030 | WFG: C3 -> P1
+C4: tampon bos (B) | bekleme=1 toplam_ms=0.049
+C5: tampon bos (A) | bekleme=1 toplam_ms=0.043
+A sahibi=P1 mutex_bekleyen=3
+B sahibi=P2 mutex_bekleyen=2
+Bloke_isci=7 Mutex_bekleyen=5 Bos_bekleyen=2 Dolu_bekleyen=0
+Anlik_toplam_ms=0.219 Ortalama_ms=0.024 Cevrim_sayisi=1
+CPU_s=2.422000 CPU_yuzde=4.036504
+Sure_s=60 Gecen_s=60.002413 Baslayan=9 Katilan=9
+Uretim=16263 Alim=16258 Aktarim=0 Biten=16254 Yarim=4 A_kalan=0 B_kalan=5
+Verim_alim_s=270.966667 Nihai_is_s=270.900000 Bekleme_adedi=28417 Ort_bekleme_ms=2.291232 Bloke_toplam_ms=65109.927700
+Kilit_cekismesi=20993 Dolu_bekleme=1630 Bos_bekleme=5794 Deadlock=1 Deadlock_dk=1.000000 Denge=OK
+Gunluk=deney3.log Olcum=deney3.csv

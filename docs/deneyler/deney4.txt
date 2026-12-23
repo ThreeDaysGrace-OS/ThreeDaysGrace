@@ -1,0 +1,7 @@
+Is parcacigi=14 A[5] Hedef=60 sn Yapay_kilitlenme=kapali
+CPU_s=0.531000 CPU_yuzde=0.884939
+Sure_s=60 Gecen_s=60.004144 Baslayan=14 Katilan=14
+Uretim=4303 Alim=4303 Aktarim=0 Biten=4299 Yarim=4 A_kalan=0 B_kalan=0
+Verim_alim_s=71.716667 Nihai_is_s=71.650000 Bekleme_adedi=8799 Ort_bekleme_ms=61.213742 Bloke_toplam_ms=538619.715200
+Kilit_cekismesi=4490 Dolu_bekleme=0 Bos_bekleme=4309 Deadlock=0 Deadlock_dk=0.000000 Denge=OK
+Gunluk=deney4.log Olcum=deney4.csv

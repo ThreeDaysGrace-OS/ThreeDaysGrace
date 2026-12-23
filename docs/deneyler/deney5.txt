@@ -1,0 +1,7 @@
+Is parcacigi=12 A[5] B[5] Hedef=60 sn Yapay_kilitlenme=kapali
+CPU_s=0.453000 CPU_yuzde=0.754949
+Sure_s=60 Gecen_s=60.004021 Baslayan=12 Katilan=12
+Uretim=1130 Alim=3368 Aktarim=2238 Biten=1128 Yarim=2 A_kalan=0 B_kalan=0
+Verim_alim_s=56.133333 Nihai_is_s=18.800000 Bekleme_adedi=4097 Ort_bekleme_ms=134.633434 Bloke_toplam_ms=551593.180100
+Kilit_cekismesi=721 Dolu_bekleme=0 Bos_bekleme=3376 Deadlock=0 Deadlock_dk=0.000000 Denge=OK
+Gunluk=deney5.log Olcum=deney5.csv
