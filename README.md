@@ -1,6 +1,6 @@
 # ThreeDaysGrace
 
-Sakarya Üniversitesi Bilgisayar Mühendisliği
+Sakarya Üniversitesi Siber Güvenlik Mühendisliği
 
 İşletim Sistemleri dönem projesi, 2026–2027 güz dönemi
 
