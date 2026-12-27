@@ -51,6 +51,7 @@ def replay(log, capacity, routes):
     kuyruklar = {tampon: deque() for tampon in capacity}
     isci_sayaclari = {isci_adi: Counter() for isci_adi in routes}
     kilit_sahipleri, beklenen_kilitler, eldeki_sayilar = {}, {}, {}
+    tampon_bekleyenler = {}
     uretilenler, tamamlananlar = set(), set()
     cevrimdeki_istekler, zaman_asimlari = set(), set()
     onceki_zaman, cevrim_sayisi, olay_sayisi = 0, 0, 0
@@ -72,6 +73,7 @@ def replay(log, capacity, routes):
             if olay == "KILIT_AL":
                 check(tampon not in kilit_sahipleri, "Bir kilidin aynı anda iki sahibi var")
                 beklenen_kilitler.pop(isci_adi, None)
+                tampon_bekleyenler.pop(isci_adi, None)
                 kilit_sahipleri[tampon] = isci_adi
             elif olay == "KILIT_BIRAK":
                 check(kilit_sahipleri.pop(tampon, None) == isci_adi, "Kilit sahibi hatalı")
@@ -79,6 +81,19 @@ def replay(log, capacity, routes):
                 check(kilit_sahipleri.get(tampon) != isci_adi, "İşçi kendi kilidini bekliyor")
                 beklenen_kilitler[isci_adi] = tampon
                 sayac["kilit_adet"] += 1
+            elif olay == "DEADLOCK" and isci_adi in tampon_bekleyenler:
+                # Her iki yönde de aktarımın durduğu ek testler
+                beklenen, dolu = tampon_bekleyenler[isci_adi]
+                check(beklenen == tampon and kaynak and hedef, "Tampon bekleyen aktarıcı")
+                for ad, (giris, cikis) in routes.items():
+                    if giris and cikis:
+                        beklenen = cikis if dolu else giris
+                        check(tampon_bekleyenler.get(ad) == (beklenen, dolu),
+                              "Aktarıcıların karşılıklı beklemesi doğrulanamadı")
+                        check(len(kuyruklar[beklenen]) == (capacity[beklenen] if dolu else 0),
+                              "Tampon durumu beklemeyle uyuşmuyor")
+                cevrim_sayisi += 1
+                check(deger == cevrim_sayisi, "Tampon çevrimi sayacı")
             elif olay == "DEADLOCK":
                 # iki üreticinin de birbirinin kilidini beklemesi gerekiyor
                 diger_isci = kilit_sahipleri.get(tampon)
@@ -111,10 +126,12 @@ def replay(log, capacity, routes):
                 check(kilit_sahipleri.get(tampon) == isci_adi, "Kilitsiz tampon işlemi")
                 if olay == "BOS_BEKLE":
                     check(kaynak == tampon and not kuyruklar[tampon], "Hatalı boş tampon beklemesi")
+                    tampon_bekleyenler[isci_adi] = (tampon, False)
                     sayac["bos_adet"] += 1
                 elif olay == "DOLU_BEKLE":
                     check(hedef == tampon and len(kuyruklar[tampon]) == capacity[tampon],
                           "Hatalı dolu beklemesi")
+                    tampon_bekleyenler[isci_adi] = (tampon, True)
                     sayac["dolu_adet"] += 1
                 elif olay in ("URETIM", "AKTARIM"):
                     check(hedef == tampon and len(kuyruklar[tampon]) < capacity[tampon],
@@ -138,7 +155,8 @@ def replay(log, capacity, routes):
                     raise AssertionError(f"Bilinmeyen olay: {olay}")
     check(not kilit_sahipleri and not beklenen_kilitler,
           "Kapanışta bırakılmamış kilit veya bekleyen istek var")
-    check(not cevrim_sayisi or zaman_asimlari, "Çevrimde zaman aşımıyla kurtarma görülmedi")
+    check(not cevrimdeki_istekler or zaman_asimlari, "Kilit çevriminde zaman aşımı görülmedi")
+    check(not tampon_bekleyenler, "Kapanışta tampon bekleyen işçi var")
     # her sayı ya tamamlanmış ya bir işçinin elinde ya da kuyrukta olmalı
     kalan_sayilar = list(eldeki_sayilar.values()) + [
         sayi for kuyruk in kuyruklar.values() for sayi in kuyruk
@@ -179,7 +197,7 @@ def verify_csv(csv_file, stats):
     return toplam_satiri
 
 
-def verify(config, log, csv_file, output):
+def verify(config, log, csv_file, output, tampon_cevrimi=0):
     tampon_boyutlari, sure, baglantilar, kilitlenme_deneyi = settings(config)
     try:
         sayaclar, kuyruklar, cevrim_sayisi, olay_sayisi, son_olay_ms = replay(
@@ -195,7 +213,9 @@ def verify(config, log, csv_file, output):
           < sure + 2, "Deney süresi")
     check(son_olay_ms <= float(ozet["Gecen_s"]) * 1000 + 0.002, "Kapanıştan sonra olay")
     check(int(ozet["Baslayan"]) == int(ozet["Katilan"]) == len(baglantilar), "İşçi sayısı")
-    check(cevrim_sayisi == int(kilitlenme_deneyi) == int(ozet["Deadlock"]), "Çevrim sayısı")
+    check(cevrim_sayisi == int(kilitlenme_deneyi) + tampon_cevrimi == int(ozet["Deadlock"]),
+          "Çevrim sayısı")
+    check(output.count("DEADLOCK: ") == cevrim_sayisi, "Terminaldeki kilitlenme bildirimleri")
     for tampon in set(tampon_boyutlari) | {"A", "B"}:
         check(len(kuyruklar.get(tampon, ())) == int(ozet[tampon + "_kalan"]), tampon + " kalan")
     for baslik, alan in (("Uretim", "uretim"), ("Alim", "alim"), ("Aktarim", "aktarim"),
@@ -248,12 +268,17 @@ def check_paths(exe, root, basic):
 
 def short_tests(exe):
     temel_ayar = "A[1]\nt:1\nP1>A\nP2>A\nA>C1\nP1:1\nP2:1\nC1:10\n"
+    aktarim = "A[1]\nB[1]\nt:1\nA>C1>B\nB>C2>A\nC1:25\nC2:25\n"
+    dolu = aktarim + "P1>A\nP2>B\nP1:1\nP2:1\n"
     senaryolar = [(f"Deney {sira}", experiment(sira).replace("t:60", "t:1")) for sira in range(1, 6)]
     senaryolar += [
         ("PDF örneği", (ROOT / "config/ornek.txt").read_text(encoding="utf-8").replace("t:20", "t:1")),
         ("Dolu + boş tampon", "B[1]\n" + temel_ayar.replace("A>C1", "B>C1")),
         ("Uzun uyku", temel_ayar.replace("P1:1", "P1:60000").replace("P2:1", "P2:60000")),
         ("Dolu hedefte aktarım", "B[1]\n" + temel_ayar.replace("A>C1", "A>C1>B")),
+        ("Dolu tampon çevrimi", dolu),
+        ("Boş tampon çevrimi", aktarim + "Z[2]\nP1>Z\nZ>C3\nP1:5\nC3:5\n"),
+        ("Yer açan tüketici", dolu + "A>C3\nC3:20\n"),
         ("BOM ve yorum", "\ufeff# test\n C1:10 // önce süre\n" + temel_ayar.replace("C1:10", "")),
         ("A -> Z", "A[1]\nZ[2]\nt:1\nP1>A\nA>C1>Z\nZ>C2\nP1:4\nC1:3\nC2:2\n"),
         ("Z'de iki üretici", temel_ayar.replace("A", "Z")),
@@ -281,9 +306,14 @@ def short_tests(exe):
                                    capture_output=True, timeout=6)
             check(sonuc.returncode == 0 and time.monotonic() - baslangic < 5, (test_adi, sonuc.stderr))
             cikti = sonuc.stdout.decode("utf-8", errors="replace")
-            kontrol_sonucu = verify(ayar_metni, gunluk, olcum, cikti)
+            cevrim = test_adi in ("Dolu tampon çevrimi", "Boş tampon çevrimi")
+            kontrol_sonucu = verify(ayar_metni, gunluk, olcum, cikti, int(cevrim))
             sayaclar = dict(re.findall(r"(\w+)=(\d+)", cikti))
-            if test_adi == "Dolu + boş tampon":
+            if cevrim:
+                durum = "dolu" if test_adi.startswith("Dolu") else "bos"
+                check(f"DEADLOCK: {durum} tamponlar arasinda cevrim: A B" in cikti,
+                      "Hatalı tampon çevrimi bildirimi")
+            elif test_adi == "Dolu + boş tampon":
                 check(int(sayaclar["Dolu_bekleme"]) >= 2 and int(sayaclar["Bos_bekleme"]) >= 1,
                       "Dolu ve boş durumda bekleyenler")
             elif test_adi == "Uzun uyku":
