@@ -16,7 +16,7 @@ Sakarya Üniversitesi Siber Güvenlik Mühendisliği
 
 Komutları `Makefile` dosyasının olduğu klasörde çalıştırın. Program için GCC, GNU Make ve pthreads gerekiyor.
 
-**Linux veya Cygwin**
+**Linux, macOS veya Cygwin**
 
 ```sh
 make
@@ -57,12 +57,14 @@ Beş deneyin her biri 60 saniye sürüyor. İlk iki deneyde düşük ve yüksek 
 
 ## Testler
 
+`make test` içinde iki tamponun birbirini beklediği durumları da deniyoruz. Örneğin A ve B doluyken C1, B’ye yazmayı, C2 de A’ya yazmayı bekliyor. Başka tüketici yoksa program kilitlenmeyi ekrana ve günlüğe bir kez yazıyor. A’dan sayı alabilen bir tüketici eklediğimizde ise aktarım devam edebiliyor. Boş tamponlarda da veri bekleyenleri aynı şekilde kontrol ediyoruz.
+
 `make unit` dışındaki test ve deney komutları için Python 3.9 veya üzeri gerekiyor. Ek paket gerekmiyor.
 
 | Komut | Ne yapıyor? |
 |---|---|
 | `make unit` | Tampon, ayar dosyası ve kilitlenme testlerini çalıştırıyor |
-| `make test` | Birim testlerine ek olarak 13 kısa senaryoyu, 20 hatalı ayarı ve 3 dosya yolu çakışmasını deniyor |
+| `make test` | Birim testlerine ek olarak 16 kısa senaryoyu, 20 hatalı ayarı ve 3 dosya yolu çakışmasını deniyor |
 | `make verify` | Kayıtlı deneylerde kuyruk sırasını, kilitleri, sayıların izini ve ölçümleri kontrol ediyor |
 | `make experiments` | Beş deneyi sırayla çalıştırıp sonuçları doğruluyor. Yaklaşık beş dakika sürüyor. `yeni_deneyler` klasörü zaten varsa duruyor |
 | `make clean` | Sadece derlenen programları siliyor |
