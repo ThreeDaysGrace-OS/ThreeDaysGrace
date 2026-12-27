@@ -26,7 +26,7 @@ static bool execute(const Config *ayarlar, Runtime *ortam, FILE *olcumDosyasi)
         isci->isBilgisi = isBilgisi;
         isci->ortam = ortam;
         snprintf(isci->kimlik, sizeof isci->kimlik, "%c%d", isBilgisi->threadTuru, isBilgisi->kimlik);
-        isci->siraNo = dl_register_thread(isci->kimlik);
+        isci->siraNo = dl_register_thread(isci->kimlik, isBilgisi->girisTamponu, isBilgisi->cikisTamponu);
         if (isci->siraNo < 0) {
             fprintf(stderr, "İzleyici kaydı başarısız.\n");
             break;

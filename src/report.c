@@ -97,7 +97,8 @@ bool report_results(const Config *ayarlar, const Worker *isciler, Runtime *ortam
            " Deadlock=%u Deadlock_dk=%.6f Denge=%s\n",
            toplam.kilitBeklemeSayisi, toplam.doluBeklemeSayisi, toplam.bosBeklemeSayisi, donguSayisi,
            donguSayisi * 60.0 / ayarlar->deneySuresi, dengeSaglandiMi ? "OK" : "HATA");
-    if (donguSayisi != (unsigned)ayarlar->kilitlenmeDeneyi) {
+    /* deadlock:1 sadece ters kilit denemesini açıyor */
+    if (dl_mutex_count() != (unsigned)ayarlar->kilitlenmeDeneyi) {
         fprintf(stderr, "Beklenen ve gözlenen mutex çevrimi sayıları farklı.\n");
         return false;
     }

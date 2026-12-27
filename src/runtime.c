@@ -83,17 +83,23 @@ void observe_buffer(char tamponAdi, BufferEvent olayTuru, int64_t alinanSayi, ui
         bool doluMu = olayTuru == BUF_WAIT_FULL;
         if (doluMu) sayac->doluBeklemeSayisi++;
         else sayac->bosBeklemeSayisi++;
-        dl_wait_buffer(threadNo, tamponNo, doluMu);
         record(isci, doluMu ? "DOLU_BEKLE" : "BOS_BEKLE", tamponAdi, 0);
         record(isci, "KILIT_BIRAK", tamponAdi, 0);
+        unsigned donguNo = dl_wait_buffer(threadNo, tamponNo, doluMu, stdout);
+        if (donguNo)
+            record(isci, "DEADLOCK", tamponAdi, donguNo);
         break;
     }
     case BUF_PUSH:
-        record(isci, isci->isBilgisi->girisTamponu ? "AKTARIM" : "URETIM", tamponAdi, alinanSayi);
+    case BUF_POP: {
+        /* sadece kilidi elimizde olan tamponun sayacını okuyoruz */
+        const BufferStats *durum = &ortam->tamponlar[tamponNo].sayaclar;
+        dl_buffer_state(tamponNo, durum->elemanSayisi, durum->tamponBoyutu);
+        const char *olay = olayTuru == BUF_POP ? "TUKETIM" :
+                           (isci->isBilgisi->girisTamponu ? "AKTARIM" : "URETIM");
+        record(isci, olay, tamponAdi, alinanSayi);
         break;
-    case BUF_POP:
-        record(isci, "TUKETIM", tamponAdi, alinanSayi);
-        break;
+    }
     default:
         break;
     }

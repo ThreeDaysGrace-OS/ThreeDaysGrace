@@ -15,6 +15,9 @@ typedef struct {
     size_t mesajBoyutu;
 } Parser;
 
+#if defined(__GNUC__) || defined(__clang__)
+__attribute__((format(printf, 2, 3)))
+#endif
 static bool problem(Parser *okuyucu, const char *mesajBicimi, ...) {
     if (!okuyucu->hataMesaji || okuyucu->mesajBoyutu == 0) return false;
     size_t yazilanKisim = 0;

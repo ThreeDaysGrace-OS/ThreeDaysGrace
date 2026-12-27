@@ -56,8 +56,24 @@ bool buffer_lock(Buffer *tampon, bool sureliMi) {
         notify(tampon, BUF_BUSY, 0, 0);
         uint64_t beklemeyeBasladigiAn = now_ns();
         if (sureliMi) {
+#ifdef __APPLE__
+            /* macOS'ta pthread_mutex_timedlock yok, birer ms arayla tekrar deniyoruz */
+            uint64_t sinir = beklemeyeBasladigiAn + 250 * NS_PER_MS;
+            while (donusDegeri == EBUSY) {
+                uint64_t simdi = now_ns();
+                if (simdi >= sinir) {
+                    donusDegeri = ETIMEDOUT;
+                    break;
+                }
+                uint64_t sonraki = simdi + NS_PER_MS;
+                sleep_until(sonraki < sinir ? sonraki : sinir);
+                if (now_ns() < sinir)
+                    donusDegeri = pthread_mutex_trylock(&tampon->tamponKilidi);
+            }
+#else
             struct timespec beklemeSiniri = realtime_after_ms(250);
             donusDegeri = pthread_mutex_timedlock(&tampon->tamponKilidi, &beklemeSiniri);
+#endif
         } else {
             donusDegeri = pthread_mutex_lock(&tampon->tamponKilidi);
         }

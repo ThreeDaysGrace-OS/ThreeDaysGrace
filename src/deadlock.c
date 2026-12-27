@@ -15,6 +15,7 @@ typedef struct {
     char threadAdi[32];
     DLWait beklemeTipi;
     int beklenenTampon;
+    int giris, cikis;
     uint64_t beklemeSayisi;
     double beklemeBaslangiciMs, toplamBeklemeMs;
 } ThreadInfo;
@@ -23,7 +24,9 @@ static pthread_mutex_t takipKilidi = PTHREAD_MUTEX_INITIALIZER;
 static ThreadInfo threadListesi[DL_MAX_THREADS];
 static int kilitSahibi[DL_MAX_RESOURCES], threadSayisi;
 static bool kullanilanTampon[DL_MAX_RESOURCES];
-static unsigned kilitlenmeSayisi;
+static unsigned kilitlenmeSayisi, mutexDonguleri;
+static DLWait tamponDurumu[DL_MAX_RESOURCES];
+static bool bildirildi[DL_MAX_RESOURCES];
 static int oncekiDongu[DL_MAX_THREADS];
 
 static void enter(void)
@@ -57,20 +60,29 @@ void dl_init(void)
     memset(kullanilanTampon, 0, sizeof kullanilanTampon);
     threadSayisi = 0;
     kilitlenmeSayisi = 0;
-    for (int i = 0; i < DL_MAX_RESOURCES; i++) kilitSahibi[i] = -1;
+    mutexDonguleri = 0;
+    for (int i = 0; i < DL_MAX_RESOURCES; i++) {
+        kilitSahibi[i] = -1;
+        tamponDurumu[i] = DL_EMPTY;
+        bildirildi[i] = false;
+    }
     for (int i = 0; i < DL_MAX_THREADS; i++) oncekiDongu[i] = -1;
     leave();
 }
 
-int dl_register_thread(const char *threadAdi)
+int dl_register_thread(const char *threadAdi, char giris, char cikis)
 {
     enter();
     int kimlik = -1;
-    if (threadAdi && *threadAdi && threadSayisi < DL_MAX_THREADS &&
+    if ((!giris || (giris >= 'A' && giris <= 'Z')) &&
+        (!cikis || (cikis >= 'A' && cikis <= 'Z')) &&
+        threadAdi && *threadAdi && threadSayisi < DL_MAX_THREADS &&
         strlen(threadAdi) < sizeof threadListesi[0].threadAdi) {
         kimlik = threadSayisi++;
         strcpy(threadListesi[kimlik].threadAdi, threadAdi);
         threadListesi[kimlik].beklenenTampon = -1;
+        threadListesi[kimlik].giris = giris ? giris - 'A' : -1;
+        threadListesi[kimlik].cikis = cikis ? cikis - 'A' : -1;
     }
     leave();
     return kimlik;
@@ -118,13 +130,14 @@ void dl_released(int threadNo, int tamponNo)
     leave();
 }
 
-void dl_wait_buffer(int threadNo, int tamponNo, bool doluMu)
+/* haber verilen işçi kilidi henüz geri almamış olabilir.
+   Bu yüzden bekleyenlere bakarken tamponun son durumunu da kontrol ediyoruz. */
+void dl_buffer_state(int tamponNo, size_t adet, size_t kapasite)
 {
     enter();
-    validate(threadNo, tamponNo);
-    if (kilitSahibi[tamponNo] != threadNo) abort();
-    kilitSahibi[tamponNo] = -1;
-    begin_wait(threadNo, doluMu ? DL_FULL : DL_EMPTY, tamponNo);
+    if (tamponNo < 0 || tamponNo >= DL_MAX_RESOURCES || adet > kapasite) abort();
+    tamponDurumu[tamponNo] = !adet ? DL_EMPTY : (adet == kapasite ? DL_FULL : DL_RUNNING);
+    bildirildi[tamponNo] = false;
     leave();
 }
 
@@ -137,8 +150,7 @@ void dl_timeout(int threadNo)
     leave();
 }
 
-/* sadece kilit bekleyen işçiden kilidin sahibine ok çiziyoruz
-   tamponda veri ya da boş yer beklerken ok çizmiyoruz */
+/* mutex grafiğinde kilit bekleyen işçiden kilidin sahibine ok çiziyoruz */
 static int edge(int threadNo)
 {
     if (threadListesi[threadNo].beklemeTipi != DL_MUTEX) return -1;
@@ -208,6 +220,86 @@ static void report_locked(FILE *raporDosyasi)
                 kilitlenmeSayisi);
 }
 
+/* A'dan B'ye aktaran işçi B'de yer bekliyorsa A'yı boşaltamaz.
+   Veri beklerken de tersine, A'dan alamadığı için B'yi dolduramaz. */
+static unsigned check_buffers(DLWait tur, FILE *raporDosyasi)
+{
+    bool aday[DL_MAX_RESOURCES];
+    bool yol[DL_MAX_RESOURCES][DL_MAX_RESOURCES] = {0};
+    for (int i = 0; i < DL_MAX_RESOURCES; i++)
+        aday[i] = tamponDurumu[i] == tur;
+
+    for (int i = 0; i < threadSayisi; i++) {
+        const ThreadInfo *isci = &threadListesi[i];
+        int kaynak = tur == DL_FULL ? isci->giris : isci->cikis;
+        if (kaynak < 0) continue;
+        if (isci->beklemeTipi == tur)
+            yol[kaynak][isci->beklenenTampon] = true;
+        else
+            aday[kaynak] = false;
+    }
+
+    /* Dışarıdan bir işçi ilerleyebiliyorsa onun açabileceği yolu da eliyoruz. */
+    bool degisti;
+    do {
+        degisti = false;
+        for (int i = 0; i < DL_MAX_RESOURCES; i++) {
+            if (!aday[i]) continue;
+            for (int j = 0; j < DL_MAX_RESOURCES; j++) {
+                if (yol[i][j] && !aday[j]) {
+                    aday[i] = false;
+                    degisti = true;
+                    break;
+                }
+            }
+        }
+    } while (degisti);
+
+    /* Kalan tamponlar arasında dolaylı yolları da buluyoruz.
+       Kendine dönen yol yoksa tek başına dolu ya da boş olmak kilitlenme sayılmıyor. */
+    for (int k = 0; k < DL_MAX_RESOURCES; k++) {
+        if (!aday[k]) continue;
+        for (int i = 0; i < DL_MAX_RESOURCES; i++) {
+            if (!aday[i] || !yol[i][k]) continue;
+            for (int j = 0; j < DL_MAX_RESOURCES; j++)
+                if (yol[k][j]) yol[i][j] = true;
+        }
+    }
+    unsigned olayNo = 0;
+    for (int i = 0; i < DL_MAX_RESOURCES; i++) {
+        if (!aday[i] || !yol[i][i] || bildirildi[i]) continue;
+        if (!olayNo) {
+            olayNo = ++kilitlenmeSayisi;
+            if (raporDosyasi)
+                fprintf(raporDosyasi, "DEADLOCK: %s tamponlar arasinda cevrim:",
+                        tur == DL_FULL ? "dolu" : "bos");
+        }
+        bildirildi[i] = true;
+        if (raporDosyasi) fprintf(raporDosyasi, " %c", 'A' + i);
+    }
+    if (olayNo && raporDosyasi) {
+        fputc('\n', raporDosyasi);
+        report_locked(raporDosyasi);
+        fflush(raporDosyasi);
+    }
+    return olayNo;
+}
+
+unsigned dl_wait_buffer(int threadNo, int tamponNo, bool doluMu, FILE *raporDosyasi)
+{
+    enter();
+    validate(threadNo, tamponNo);
+    if (kilitSahibi[tamponNo] != threadNo) abort();
+    kilitSahibi[tamponNo] = -1;
+    DLWait tur = doluMu ? DL_FULL : DL_EMPTY;
+    begin_wait(threadNo, tur, tamponNo);
+    unsigned olayNo = 0;
+    if (threadListesi[threadNo].giris >= 0 && threadListesi[threadNo].cikis >= 0)
+        olayNo = check_buffers(tur, raporDosyasi);
+    leave();
+    return olayNo;
+}
+
 /* bir döngü sürerken başka bir döngü de oluşabilir
    aynı döngüyü iki kez saymamak için önceki bağlantılara bakıyoruz */
 static unsigned check_cycles(FILE *raporDosyasi)
@@ -229,6 +321,7 @@ static unsigned check_cycles(FILE *raporDosyasi)
         } while (siradaki != i);
         if (!yeniDonguMu) continue;
         olayNo = ++kilitlenmeSayisi;
+        mutexDonguleri++;
         if (raporDosyasi) {
             fputs("DEADLOCK: ", raporDosyasi);
             do {
@@ -264,6 +357,14 @@ unsigned dl_deadlock_count(void)
     unsigned toplamKilitlenme = kilitlenmeSayisi;
     leave();
     return toplamKilitlenme;
+}
+
+unsigned dl_mutex_count(void)
+{
+    enter();
+    unsigned sayi = mutexDonguleri;
+    leave();
+    return sayi;
 }
 
 void dl_report(FILE *raporDosyasi)
